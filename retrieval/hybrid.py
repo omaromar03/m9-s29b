@@ -1,14 +1,3 @@
-"""Hybrid GraphRAG retrieval:
-
-  1. Embed the natural-language query (sentence-transformers).
-  2. Use Neo4j's native vector index to retrieve top-k vector-similar recipes.
-  3. For each candidate recipe, traverse one Cypher hop to gather context
-     (cuisine name, author, ingredient list).
-  4. Fuse vector similarity + structural signal into a single ranked score.
-
-Returns: list of {recipe_id, name, score, context} ordered by score DESC.
-"""
-
 from __future__ import annotations
 
 from sentence_transformers import SentenceTransformer
@@ -24,24 +13,13 @@ def hybrid_retrieve(
     query: str,
     k: int = 10,
 ) -> list[dict]:
-    """Run the full hybrid pipeline for a single natural-language query.
+    candidates = vector_candidates(driver, embedder, query, k)
 
-    Arguments:
-      driver: a Neo4j driver instance
-      embedder: a SentenceTransformer (from retrieval.embed.get_embedder())
-      query: the natural-language query string
-      k: the number of vector candidates to fetch and the size of the
-         returned ranked list (the fused output is sliced to top-k).
+    contexts = {
+        candidate["recipe_id"]: expand_context(driver, candidate["recipe_id"])
+        for candidate in candidates
+    }
 
-    Returns: a list of at most k dicts, each {recipe_id, name, score, context},
-    ordered by fused score DESC.
-    """
-    # TODO: Call vector_candidates(...) to get the top-k vector candidates.
+    fused_results = fuse(candidates, contexts)
 
-    # TODO: For each candidate, call expand_context(...) to gather its
-    #       1-hop structural context. Build a {recipe_id: context_dict} map.
-
-    # TODO: Call fuse(...) to combine vector + structural signals into a
-    #       single ranking, then return the top-k entries.
-
-    raise NotImplementedError("hybrid_retrieve not implemented")
+    return fused_results[:k]
